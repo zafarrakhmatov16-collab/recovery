@@ -1,0 +1,582 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Recovery Checker — ежедневный индекс восстановления</title>
+<style>
+  :root{
+    --bg:#0f1724;
+    --card:#0b1220;
+    --muted:#9aa8b6;
+    --accent:#6ee7b7;
+    --danger:#ff6b6b;
+    --warning:#ffcc66;
+    --glass: rgba(255,255,255,0.03);
+    --radius:12px;
+    --glass-2: rgba(255,255,255,0.02);
+    font-family: Inter, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial;
+    color-scheme: dark;
+  }
+  html,body{height:100%;margin:0;background:
+    linear-gradient(180deg,#071026 0%, #091226 50%, #071024 100%);}
+  .wrap{max-width:980px;margin:28px auto;padding:22px;display:grid;grid-template-columns:1fr 360px;gap:20px}
+  header{grid-column:1 / -1;display:flex;align-items:center;gap:16px}
+  header h1{margin:0;font-size:20px;letter-spacing:-0.2px}
+  header p{margin:0;color:var(--muted);font-size:13px}
+  .card{
+    background:linear-gradient(180deg,var(--card),rgba(9,14,21,0.9));
+    border-radius:var(--radius);
+    padding:18px;
+    box-shadow:0 6px 30px rgba(2,6,12,0.6), inset 0 1px 0 rgba(255,255,255,0.02);
+  }
+  label{display:block;color:var(--muted);font-size:13px;margin-bottom:8px}
+  .row{display:flex;gap:12px;align-items:center}
+  input[type="range"]{width:100%}
+  input[type="number"], input[type="time"], select{width:100%;padding:8px;border-radius:8px;border:0;background:var(--glass);color:#e6f0f6}
+  .small{font-size:12px;color:var(--muted)}
+  button{background:linear-gradient(90deg,var(--accent),#34d399);border:0;padding:10px 14px;border-radius:10px;color:#04211a;font-weight:600;cursor:pointer}
+  button.ghost{background:transparent;border:1px solid rgba(255,255,255,0.06);color:var(--muted)}
+  .score{font-size:44px;font-weight:700}
+  .score-sub{color:var(--muted);font-size:13px}
+  .legend{display:flex;gap:8px;align-items:center;margin-top:10px}
+  .chip{padding:8px 10px;border-radius:999px;background:var(--glass-2);font-size:13px;color:var(--muted)}
+  .hint{font-size:13px;color:var(--muted);margin-top:8px}
+  .grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+  .wide{grid-column:1 / -1}
+  canvas{width:100%!important;height:120px!important;border-radius:8px;background:linear-gradient(180deg, rgba(255,255,255,0.01), transparent)}
+  .factor{display:flex;justify-content:space-between;align-items:center;padding:8px 10px;border-radius:10px;background:linear-gradient(180deg, rgba(255,255,255,0.015), transparent);margin-top:8px}
+  .muted{color:var(--muted)}
+  .history-list{max-height:320px;overflow:auto;margin-top:8px}
+  .history-item{display:flex;justify-content:space-between;padding:8px;border-radius:8px;margin-bottom:8px;background:linear-gradient(180deg, rgba(255,255,255,0.01), transparent)}
+  .tag{font-weight:700;padding:6px 8px;border-radius:6px;color:#061018}
+  footer{grid-column:1 / -1;color:var(--muted);font-size:13px;text-align:center;margin-top:8px}
+  @media(max-width:980px){.wrap{grid-template-columns:1fr; padding:14px} .card{padding:14px}}
+</style>
+</head>
+<body>
+<div class="wrap" role="application" aria-label="Recovery Checker">
+  <header class="card" style="display:flex;align-items:center;justify-content:space-between;">
+    <div>
+      <h1>Recovery Checker</h1>
+      <p>Короткий утренний опрос — оценка восстановления (0–100). Данные хранятся локально.</p>
+    </div>
+    <div style="text-align:right">
+      <div id="todayDate" class="small muted"></div>
+      <div style="margin-top:6px"><button id="saveBtn">Сохранить сегодня</button> <button id="exportBtn" class="ghost">Экспорт CSV</button></div>
+    </div>
+  </header>
+
+  <section class="card" aria-labelledby="formTitle">
+    <h2 id="formTitle" style="margin:0 0 10px 0">Утренние вопросы</h2>
+
+    <div class="wide">
+      <label>Время сна (время, когда лёг)</label>
+      <input id="bedtime" type="time" aria-label="bedtime"/>
+    </div>
+    <div class="grid">
+      <div>
+        <label>Время пробуждения</label>
+        <input id="wake" type="time" aria-label="wake"/>
+      </div>
+
+      <div>
+        <label>Общее количество часов сна (если не уверен, оставь пустым)</label>
+        <input id="hours" type="number" step="0.1" min="0" max="24" placeholder="например 7.5"/>
+      </div>
+
+      <div>
+        <label>Качество сна (1 — ужасно, 10 — отлично)</label>
+        <input id="quality" type="range" min="1" max="10" value="6"/>
+        <div class="small muted" id="qualityVal">6</div>
+      </div>
+
+      <div>
+        <label>Сколько раз просыпался за ночь?</label>
+        <input id="awakenings" type="number" min="0" max="20" value="0"/>
+      </div>
+
+      <div>
+        <label>Утреннее самочувствие (1 — очень плохо, 10 — отлично)</label>
+        <input id="morning" type="range" min="1" max="10" value="6"/>
+        <div class="small muted" id="morningVal">6</div>
+      </div>
+
+      <div>
+        <label>Стресс вчера/сейчас (1 — спокойно, 10 — очень напряжён)</label>
+        <input id="stress" type="range" min="1" max="10" value="4"/>
+        <div class="small muted" id="stressVal">4</div>
+      </div>
+
+      <div>
+        <label>Алкоголь/напитки (вечером) — да/нет</label>
+        <select id="alcohol"><option value="0">Нет</option><option value="1">Да</option></select>
+      </div>
+
+      <div>
+        <label>Кофеин после 16:00 — да/нет</label>
+        <select id="caffeine"><option value="0">Нет</option><option value="1">Да</option></select>
+      </div>
+
+      <div>
+        <label>Тренировка вчера — интенсивная / лёгкая / нет</label>
+        <select id="exercise"><option value="0">Нет</option><option value="1">Лёгкая</option><option value="2">Интенсивная</option></select>
+      </div>
+
+      <div>
+        <label>Лёгкое восстановительное утро? (растяжка/дыхание/медитация) — да/нет</label>
+        <select id="recoveryMorning"><option value="0">Нет</option><option value="1">Да</option></select>
+      </div>
+
+      <div>
+        <label>Боли/сильная усталость/симптомы (если да — кратко)</label>
+        <input id="symptoms" type="text" placeholder="например: боль в плече, головная боль"/>
+      </div>
+
+      <div class="wide">
+        <label>Опционально: утренний пульс в покое (уд/мин) — оставить пустым если не знаешь</label>
+        <input id="rhr" type="number" min="30" max="150" placeholder="например 58"/>
+      </div>
+    </div>
+
+    <div style="display:flex;gap:12px;margin-top:12px;align-items:center">
+      <button id="calcBtn">Рассчитать Recovery Score</button>
+      <button id="clearBtn" class="ghost">Очистить поля</button>
+      <div style="margin-left:auto" class="small muted">Данные не уходят в сеть — только локально</div>
+    </div>
+  </section>
+
+  <aside class="card">
+    <div>
+      <div style="display:flex;align-items:center;gap:12px">
+        <div>
+          <div class="score" id="score">—</div>
+          <div class="score-sub" id="scoreText">Заполни форму и нажми «Рассчитать»</div>
+          <div class="legend">
+            <div class="chip">Зелёный — хорошо</div>
+            <div class="chip">Жёлтый — средне</div>
+            <div class="chip">Красный — нужен отдых</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="hint" id="advice">
+        Советы будут здесь после расчёта.
+      </div>
+
+      <div style="margin-top:12px">
+        <canvas id="chart" aria-label="График восстановления (последние 14 дней)"></canvas>
+      </div>
+
+      <div style="margin-top:12px">
+        <div style="display:flex;justify-content:space-between;align-items:center">
+          <div class="small muted">История (последние записи)</div>
+          <button id="clearHistory" class="ghost">Очистить историю</button>
+        </div>
+        <div class="history-list" id="history"></div>
+      </div>
+    </div>
+  </aside>
+
+  <footer class="muted">Сделано для тебя — используй утром. Нужна доработка? Напиши и добавим.</footer>
+</div>
+
+<script>
+/* Recovery Checker — single file app
+   - Считает score 0-100 (компоненты: длительность сна, качество, пробуждения, стресс, алкоголь/кофеин, тренировка, RHR, утренний ритуал)
+   - Хранение в localStorage
+   - Экспорт CSV
+   - График последних 14 записей
+*/
+
+const $ = id => document.getElementById(id);
+const todayDate = $('todayDate');
+const q = $('quality'), qv = $('qualityVal');
+const m = $('morning'), mv = $('morningVal');
+const s = $('stress'), sv = $('stressVal');
+
+function fmtDate(d){
+  return d.toLocaleString('ru-RU', {year:'numeric',month:'short',day:'numeric', hour:'2-digit', minute:'2-digit'});
+}
+
+function setToday(){
+  const d = new Date();
+  // пользовательская зона +05:00, но браузер сам покажет локальное время
+  todayDate.textContent = fmtDate(d);
+}
+setToday();
+q.addEventListener('input', ()=> qv.textContent = q.value);
+m.addEventListener('input', ()=> mv.textContent = m.value);
+s.addEventListener('input', ()=> sv.textContent = s.value);
+
+function parseTime(t){
+  if(!t) return null;
+  const [hh,mm] = t.split(':').map(Number);
+  return {hh,mm};
+}
+
+function hoursBetween(bed, wake){
+  try {
+    const now = new Date();
+    const bd = parseTime(bed), wk = parseTime(wake);
+    if(!bd || !wk) return null;
+    let start = new Date(now.getFullYear(), now.getMonth(), now.getDate(), bd.hh, bd.mm);
+    let end = new Date(now.getFullYear(), now.getMonth(), now.getDate(), wk.hh, wk.mm);
+    if(end <= start) end.setDate(end.getDate()+1);
+    const diff = (end - start) / (1000*60*60);
+    return Math.round(diff*10)/10;
+  } catch(e){ return null; }
+}
+
+function clamp(n,a,b){ return Math.max(a,Math.min(b,n)); }
+
+function calcScore(vals){
+  // vals: {hours, quality(1-10), awakenings, morning(1-10), stress(1-10), alcohol(0/1), caffeine(0/1), exercise(0/1/2), recoveryMorning(0/1), rhr, symptoms}
+  // weights chosen to reflect practical importance. Score 0-100.
+  // 1) Sleep duration component (0-30)
+  let sleepScore = 0;
+  if(vals.hours != null && vals.hours > 0){
+    const h = vals.hours;
+    // ideal range 7.0-8.5 -> full points
+    const idealMin = 7.0, idealMax = 8.5;
+    if(h >= idealMin && h <= idealMax) sleepScore = 30;
+    else if(h < idealMin){
+      // linear down to 4h -> 0
+      sleepScore = 30 * clamp((h - 4)/(idealMin - 4), 0, 1);
+    } else { // h > idealMax
+      // small penalty for too long sleep (oversleeping often = low quality)
+      sleepScore = 30 * clamp(1 - (h - idealMax)/4, 0, 1);
+    }
+  } else {
+    // if hours unknown, fallback to quality/morning
+    sleepScore = 15;
+  }
+
+  // 2) Subjective sleep quality (0-20)
+  const qualityScore = (vals.quality/10) * 20;
+
+  // 3) Awakenings penalty (-0..-12)
+  const awakenPenalty = - clamp(vals.awakenings, 0, 6) * 2; // каждая просыпание -2 пункта, максимум -12
+
+  // 4) Stress penalty (-0..-18)
+  const stressPenalty = - ( (vals.stress - 1) / 9 ) * 18; // стресс 1 -> 0, 10 -> -18
+
+  // 5) Alcohol / caffeine penalty (-0..-8)
+  const alcoholPenalty = vals.alcohol ? -8 : 0;
+  const caffeinePenalty = vals.caffeine ? -5 : 0;
+
+  // 6) Exercise bonus/penalty (-3..+6)
+  // лёгкая тренировка +4, интенсивная +2 если не поздно, но если была интенсивная и качество плохое — может дать -3 later (we do small +)
+  let exerciseAdj = 0;
+  if(vals.exercise==1) exerciseAdj = 4;
+  else if(vals.exercise==2) exerciseAdj = 2;
+
+  // 7) Recovery morning bonus +5
+  const morningAdj = vals.recoveryMorning ? 5 : 0;
+
+  // 8) RHR factor (опционально) - lower is better. typical resting 50-70.
+  let rhrAdj = 0;
+  if(vals.rhr){
+    const r = vals.rhr;
+    if(r < 50) rhrAdj = 4;
+    else if(r <= 70) rhrAdj = 2;
+    else if(r <= 80) rhrAdj = 0;
+    else rhrAdj = -4;
+  }
+
+  // 9) Morning feeling (1-10) maps to 0..+10
+  const morningBonus = ((vals.morning - 1)/9) * 10;
+
+  // Sum
+  let raw = sleepScore + qualityScore + awakenPenalty + stressPenalty + alcoholPenalty + caffeinePenalty + exerciseAdj + morningAdj + rhrAdj + morningBonus;
+  // If symptoms mentioned, small penalty
+  if(vals.symptoms && vals.symptoms.trim().length > 0) raw -= 6;
+
+  // Normalize to 0..100
+  let score = Math.round(clamp(raw, 0, 100));
+  return {
+    score, components:{
+      sleepScore: Math.round(sleepScore),
+      qualityScore: Math.round(qualityScore),
+      awakenPenalty, stressPenalty: Math.round(stressPenalty),
+      alcoholPenalty, caffeinePenalty,
+      exerciseAdj, morningAdj, rhrAdj, morningBonus: Math.round(morningBonus)
+    }
+  };
+}
+
+function summarizeAdvice(vals, cmp){
+  const lines = [];
+  // color-specific
+  if(cmp.score >= 75) {
+    lines.push("Отлично — организм очень хорошо восстановился. Можно планировать интенсивную работу/тренировку.");
+  } else if(cmp.score >= 50) {
+    lines.push("Неплохо — средний уровень восстановления. Подумай об лёгком восстановительном дне: растяжка, прогулка.");
+  } else {
+    lines.push("Низкое восстановление — прислушайся к телу. Рекомендуется отдых, сон, минимизировать стресс и тренировки.");
+  }
+
+  // concrete tips
+  if(vals.hours != null){
+    if(vals.hours < 6.5) lines.push("Старайся увеличить ночной сон до 7–8 часов; короткий сон часто снижает восстановление.");
+    if(vals.hours > 9.5) lines.push("Слишком длинный сон может быть признаком плохой структуры сна или болезни — держи 7–9 ч.");
+  } else {
+    lines.push("Укажи продолжительность сна для более точного расчёта.");
+  }
+
+  if(vals.quality <= 4) lines.push("Плохое качество сна → проверь температуру в комнате, удобство подушки и свет/шумы.");
+  if(vals.awakenings >= 2) lines.push("Частые пробуждения ухудшают восстановление — исключи поздний кофе/алкоголь и яркий экран перед сном.");
+  if(vals.alcohol) lines.push("Алкоголь снижает глубокие фазы сна — старайся избегать вечером.");
+  if(vals.caffeine) lines.push("Кофеин после 16:00 может мешать, особенно если чувствителен.");
+  if(vals.stress >= 7) lines.push("Высокий стресс — дыхательная практика 5–10 минут утром/вечером помогает снизить кортизол.");
+  if(vals.exercise==2 && vals.quality <=5) lines.push("Если тренировка была интенсивной вечером и сон плохой — перенеси тяжёлую тренировку на утро/день.");
+  if(vals.recoveryMorning) lines.push("Утренний ритуал помогает — продолжай: 5–10 минут дыхания/растяжки.");
+  if(vals.rhr && vals.rhr > 85) lines.push("Высокий утренний пульс — возможен стресс или недосып. Наблюдай; повторяющиеся высокие значения требуют врача.");
+
+  if(vals.symptoms && vals.symptoms.trim().length > 0) lines.push("Есть симптомы: при повторяющихся жалобах — консультация врача.");
+
+  // concise
+  return lines;
+}
+
+// UI handlers
+$('calcBtn').addEventListener('click', ()=>{
+  const bedtime = $('bedtime').value;
+  const wake = $('wake').value;
+  let hours = parseFloat($('hours').value);
+  if(!hours){
+    // try compute from times
+    const fromTimes = hoursBetween(bedtime, wake);
+    if(fromTimes) hours = fromTimes;
+  }
+  const vals = {
+    hours: hours || null,
+    quality: parseInt($('quality').value,10),
+    awakenings: parseInt($('awakenings').value,10) || 0,
+    morning: parseInt($('morning').value,10),
+    stress: parseInt($('stress').value,10),
+    alcohol: parseInt($('alcohol').value,10),
+    caffeine: parseInt($('caffeine').value,10),
+    exercise: parseInt($('exercise').value,10),
+    recoveryMorning: parseInt($('recoveryMorning').value,10),
+    rhr: parseInt($('rhr').value,10) || null,
+    symptoms: $('symptoms').value || ''
+  };
+  const result = calcScore(vals);
+  showResult(result.score, result.components, vals);
+});
+
+function showResult(score, components, vals){
+  $('score').textContent = score;
+  const text = $('scoreText');
+  if(score >= 75){ text.textContent = 'Хорошее восстановление'; text.style.color = '#6ee7b7'; }
+  else if(score >= 50){ text.textContent = 'Среднее восстановление'; text.style.color = '#ffcc66'; }
+  else { text.textContent = 'Плохое восстановление — нужен отдых'; text.style.color = '#ff6b6b'; }
+
+  const advice = summarizeAdvice(vals, {score});
+  $('advice').innerHTML = '<strong>Коротко:</strong><br>' + advice.map(l => '• ' + l).join('<br>');
+
+  // save temporarily to preview, but not auto-save
+  statePreview = {score, components, vals, when: new Date().toISOString()};
+  // also show components quick
+  // add small factors
+  // show breakdown under advice
+  const breakdown = document.createElement('div');
+  breakdown.style.marginTop='12px';
+  breakdown.innerHTML = '<div class="muted small">Разбор факторов:</div>' +
+    `<div class="factor"><div class="muted">Сон (длительность)</div><div>${components.sleepScore}</div></div>` +
+    `<div class="factor"><div class="muted">Субъективное качество</div><div>${components.qualityScore}</div></div>` +
+    `<div class="factor"><div class="muted">Пробуждения (шт)</div><div>${$('awakenings').value || 0} (${components.awakenPenalty})</div></div>` +
+    `<div class="factor"><div class="muted">Стресс</div><div>${components.stressPenalty}</div></div>` +
+    `<div class="factor"><div class="muted">Алкоголь/Кофеин</div><div>${components.alcoholPenalty}/${components.caffeinePenalty}</div></div>`;
+  // replace old breakdown if any
+  const adv = $('advice');
+  if(adv.querySelector('div.break')) adv.querySelector('div.break').remove();
+  const wrap = document.createElement('div'); wrap.className='break'; wrap.appendChild(breakdown);
+  adv.appendChild(wrap);
+}
+
+// save functionality
+let statePreview = null;
+$('saveBtn').addEventListener('click', ()=>{
+  if(!statePreview){
+    alert('Сначала рассчитай Recovery Score (кнопка "Рассчитать").');
+    return;
+  }
+  const history = loadHistory();
+  history.unshift(statePreview);
+  // keep max 180 records (~полгода)
+  while(history.length > 180) history.pop();
+  localStorage.setItem('recovery_history_v1', JSON.stringify(history));
+  renderHistory();
+  drawChart();
+  alert('Сохранено локально ✅');
+});
+
+function loadHistory(){
+  try{
+    const raw = localStorage.getItem('recovery_history_v1');
+    if(!raw) return [];
+    return JSON.parse(raw);
+  }catch(e){ return []; }
+}
+
+function renderHistory(){
+  const hist = loadHistory();
+  const container = $('history');
+  container.innerHTML = '';
+  hist.slice(0,14).forEach(rec=>{
+    const d = new Date(rec.when);
+    const el = document.createElement('div'); el.className='history-item';
+    const left = document.createElement('div');
+    left.innerHTML = `<div style="font-weight:700">${rec.score} — ${fmtDate(d)}</div><div class="muted small">${(rec.vals.hours||'?')} ч — кач:${rec.vals.quality}/10 — стресс:${rec.vals.stress}/10</div>`;
+    const right = document.createElement('div');
+    const tag = document.createElement('div'); tag.className='tag';
+    if(rec.score>=75) { tag.style.background='#6ee7b7'; tag.textContent='Готов'; }
+    else if(rec.score>=50) { tag.style.background='#ffcc66'; tag.textContent='Сбоку'; }
+    else { tag.style.background='#ff6b6b'; tag.textContent='Отдых'; }
+    right.appendChild(tag);
+    el.appendChild(left); el.appendChild(right);
+    container.appendChild(el);
+  });
+}
+
+$('clearHistory').addEventListener('click', ()=>{
+  if(confirm('Очистить локальную историю? Это удалит все сохранённые записи.')) {
+    localStorage.removeItem('recovery_history_v1');
+    renderHistory(); drawChart();
+  }
+});
+
+$('clearBtn').addEventListener('click', ()=>{
+  if(confirm('Очистить все поля формы?')) {
+    document.querySelectorAll('input,select').forEach(i=>{
+      if(i.type==='range') i.value = i.min;
+      else i.value = '';
+    });
+    q.value = 6; qv.textContent = 6;
+    m.value = 6; mv.textContent = 6;
+    s.value = 4; sv.textContent = 4;
+  }
+});
+
+// export CSV
+$('exportBtn').addEventListener('click', ()=>{
+  const hist = loadHistory();
+  if(!hist.length){ alert('Нет записей для экспорта.'); return;}
+  const rows = [['when','score','hours','quality','awakenings','morning','stress','alcohol','caffeine','exercise','recoveryMorning','rhr','symptoms']];
+  hist.forEach(r=>{
+    const v = r.vals;
+    rows.push([r.when, r.score, v.hours||'', v.quality, v.awakenings, v.morning, v.stress, v.alcohol, v.caffeine, v.exercise, v.recoveryMorning, v.rhr||'', `"${(v.symptoms||'').replace(/"/g,'""')}"`]);
+  });
+  const csv = rows.map(r=>r.join(',')).join('\n');
+  const blob = new Blob([csv], {type:'text/csv;charset=utf-8;'});
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url; a.download = 'recovery_history.csv';
+  document.body.appendChild(a); a.click(); a.remove();
+  URL.revokeObjectURL(url);
+});
+
+// chart
+const ctx = $('chart').getContext('2d');
+function drawChart(){
+  const hist = loadHistory().slice(0,14).reverse();
+  // clear
+  ctx.clearRect(0,0,ctx.canvas.width,ctx.canvas.height);
+  // responsive scale canvas
+  ctx.canvas.width = ctx.canvas.clientWidth * devicePixelRatio;
+  ctx.canvas.height = ctx.canvas.clientHeight * devicePixelRatio;
+  ctx.scale(devicePixelRatio, devicePixelRatio);
+
+  if(!hist.length){
+    ctx.fillStyle = 'rgba(255,255,255,0.04)';
+    ctx.fillRect(0,0,ctx.canvas.clientWidth, ctx.canvas.clientHeight);
+    ctx.fillStyle = 'var(--muted)';
+    ctx.font='12px Inter, Arial';
+    ctx.fillText('Нет данных для графика. Сохрани хотя бы одну запись.',12,22);
+    return;
+  }
+  const w = ctx.canvas.clientWidth;
+  const h = ctx.canvas.clientHeight;
+  const pad = 22;
+  const points = hist.map((r,i)=>{
+    const x = pad + (i / Math.max(1, hist.length-1)) * (w - pad*2);
+    const y = pad + (1 - (r.score/100)) * (h - pad*2);
+    return {x,y,v:r.score};
+  });
+  // background grid
+  ctx.strokeStyle = 'rgba(255,255,255,0.03)';
+  ctx.lineWidth = 1;
+  for(let y=0;y<=4;y++){
+    ctx.beginPath();
+    const yy = pad + y*(h - pad*2)/4;
+    ctx.moveTo(pad, yy); ctx.lineTo(w-pad, yy); ctx.stroke();
+  }
+  // draw line
+  ctx.beginPath();
+  for(let i=0;i<points.length;i++){
+    const p = points[i];
+    if(i===0) ctx.moveTo(p.x, p.y); else ctx.lineTo(p.x, p.y);
+  }
+  // gradient stroke
+  const grad = ctx.createLinearGradient(0,0,w,0);
+  grad.addColorStop(0,'#6ee7b7'); grad.addColorStop(1,'#34d399');
+  ctx.strokeStyle = grad; ctx.lineWidth = 2.5; ctx.stroke();
+
+  // fill area
+  ctx.lineTo(points[points.length-1].x, h-pad);
+  ctx.lineTo(points[0].x, h-pad);
+  ctx.closePath();
+  const g2 = ctx.createLinearGradient(0,0,0,h);
+  g2.addColorStop(0,'rgba(110,231,183,0.12)'); g2.addColorStop(1,'rgba(110,231,183,0.02)');
+  ctx.fillStyle = g2; ctx.fill();
+
+  // points
+  points.forEach(p=>{
+    ctx.beginPath();
+    ctx.fillStyle = 'white';
+    ctx.globalAlpha = 0.9;
+    ctx.arc(p.x, p.y, 3.2, 0, Math.PI*2);
+    ctx.fill();
+    ctx.globalAlpha = 1;
+  });
+
+  // labels (dates)
+  ctx.fillStyle = 'rgba(255,255,255,0.6)';
+  ctx.font='11px Inter, Arial';
+  for(let i=0;i<points.length;i+=Math.max(1, Math.floor(points.length/6))){
+    const p = points[i];
+    const d = new Date(hist[i].when);
+    const label = d.toLocaleDateString('ru-RU', {day:'2-digit', month:'short'});
+    ctx.fillText(label, p.x-18, h-6);
+  }
+}
+
+function init(){
+  renderHistory();
+  drawChart();
+}
+init();
+
+// autosize on resize
+window.addEventListener('resize', ()=> setTimeout(drawChart,150));
+
+// small helper: compute hoursBetween when user inputs both times -> set hours input
+$('bedtime').addEventListener('change', ()=> autoFillHours());
+$('wake').addEventListener('change', ()=> autoFillHours());
+function autoFillHours(){
+  const b = $('bedtime').value, w = $('wake').value;
+  if(b && w){
+    const h = (function(){ const x = hoursBetween(b,w); return x; })();
+    if(h) $('hours').value = h;
+  }
+}
+
+// initialize with some sample defaults
+$('quality').value = 6; qv.textContent = 6;
+$('morning').value = 6; mv.textContent = 6;
+$('stress').value = 4; sv.textContent = 4;
+</script>
+</body>
+</html>
